@@ -2,11 +2,14 @@
 // becomes the current one and the app connects to it), rename it here, or remove it (the device key is deleted; the
 // computer still lists this device until it is removed there too).
 
-import { Button, currentLocale } from '@wevir-renderer';
+import { Button, currentLocale, describeError } from '@wevir-renderer';
 import { Monitor, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ErrorNote } from '@/components/error-note';
 import { Input } from '@/components/ui/input';
+import { t } from '@/i18n';
+import { EmptyList, LIST_CARD, SettingsPlaceholder, SettingsRow } from '@/settings/settings-ui';
 import { AddComputerDialog } from './add-computer-dialog';
 import { pairingInstructions, wt } from './i18n';
 import { pageUrl } from './paths';
@@ -24,8 +27,14 @@ export function ComputersPage() {
   const [computers, setComputers] = useState<ComputerRecord[]>();
   const [error, setError] = useState<string>();
   const [adding, setAdding] = useState(false);
-  const reload = () =>
-    listComputers().then(setComputers, (reason: unknown) => setError(String(reason)));
+  const reload = async () => {
+    try {
+      setComputers(await listComputers());
+      setError(undefined);
+    } catch (reason) {
+      setError(describeError(reason));
+    }
+  };
 
   useEffect(() => {
     void reload();
@@ -41,15 +50,16 @@ export function ComputersPage() {
         </Button>
       }
     >
-      {error && <ErrorNote className="text-sm">{error}</ErrorNote>}
+      {error && <ErrorNote className="mb-3 text-sm">{error}</ErrorNote>}
+      {computers === undefined && !error && <SettingsPlaceholder />}
       {computers !== undefined && computers.length === 0 && (
-        <div className="rounded-xl border border-border bg-card px-4 py-6 text-center">
-          <p className="font-medium">{wt('computers.empty')}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{pairingInstructions()}</p>
-        </div>
+        <EmptyList>
+          <span className="mb-1 block font-medium text-foreground">{wt('computers.empty')}</span>
+          {pairingInstructions()}
+        </EmptyList>
       )}
       {computers !== undefined && computers.length > 0 && (
-        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+        <ul className={LIST_CARD}>
           {computers.map((computer) => (
             <ComputerRow key={computer.routeId} computer={computer} onChanged={reload} />
           ))}
@@ -70,6 +80,8 @@ function ComputerRow({
   const name = computerName(computer, wt('computers.fallbackName'));
   const [mode, setMode] = useState<'view' | 'rename' | 'remove'>('view');
   const [draft, setDraft] = useState(name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
   const removed = computer.removedAt !== undefined;
   const last = computer.lastConnectedAt ?? computer.pairedAt;
   const time = new Intl.DateTimeFormat(currentLocale(), {
@@ -77,104 +89,148 @@ function ComputerRow({
     timeStyle: 'short',
   }).format(new Date(last));
 
-  const open = async () => {
-    await setCurrentComputerId(computer.routeId);
-    location.assign(pageUrl('app'));
-  };
-  const rename = async () => {
-    const label = draft.trim();
-    await updateComputer(computer.routeId, (record) => {
-      const { label: _old, ...rest } = record;
-      return label === '' || label === record.hostName ? rest : { ...rest, label };
-    });
-    setMode('view');
-    await onChanged();
-  };
-  const remove = async () => {
-    await deleteComputer(computer.routeId);
-    await onChanged();
+  const run = async (action: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await action();
+    } catch (reason) {
+      setError(t('settings.devices.failed', { error: describeError(reason) }));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
-    <li className="px-4 py-3" data-computer={computer.routeId}>
+    <li data-computer={computer.routeId}>
       {mode === 'rename' ? (
         <form
-          className="flex items-center gap-2"
+          className="flex flex-wrap items-center gap-2 px-4 py-3"
           onSubmit={(event) => {
             event.preventDefault();
-            void rename();
+            void run(async () => {
+              const label = draft.trim();
+              await updateComputer(computer.routeId, (record) => {
+                const { label: _old, ...rest } = record;
+                return label === '' || label === record.hostName ? rest : { ...rest, label };
+              });
+              await onChanged();
+              setMode('view');
+            });
           }}
         >
           <Input
             value={draft}
             aria-label={wt('computers.name')}
+            disabled={busy}
             onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+                setError(undefined);
+                setMode('view');
+              }
+            }}
             maxLength={64}
             autoFocus
             onFocus={(event) => event.currentTarget.select()}
-            className="flex-1"
+            className="flex-1 basis-36"
           />
-          <Button size="sm" type="submit">
-            {wt('computers.save')}
-          </Button>
-          <Button size="sm" variant="ghost" type="button" onClick={() => setMode('view')}>
-            {wt('computers.cancel')}
-          </Button>
+          <div className="ml-auto flex items-center gap-2">
+            <Button size="sm" type="submit" loading={busy}>
+              {wt('computers.save')}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setError(undefined);
+                setMode('view');
+              }}
+            >
+              {wt('computers.cancel')}
+            </Button>
+          </div>
         </form>
       ) : (
-        <div className="flex items-center gap-3">
-          <Monitor aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">{name}</p>
-            <p className="truncate text-xs text-muted-foreground">
-              {removed ? wt('computers.removedThere') : wt('computers.lastConnected', { time })}
-            </p>
-          </div>
-          {!removed && (
-            <Button size="sm" onClick={() => void open()} data-action="open-computer">
-              {wt('computers.open')}
-            </Button>
-          )}
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={wt('computers.rename')}
-            title={wt('computers.rename')}
-            onClick={() => {
-              setDraft(name);
-              setMode('rename');
-            }}
-          >
-            <Pencil />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={wt('computers.remove')}
-            title={wt('computers.remove')}
-            onClick={() => setMode('remove')}
-            data-action="remove-computer"
-          >
-            <Trash2 />
-          </Button>
-        </div>
+        <SettingsRow
+          title={
+            <span className="flex items-center gap-2">
+              <Monitor aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <span className="truncate" title={name}>
+                {name}
+              </span>
+            </span>
+          }
+          description={
+            removed ? wt('computers.removedThere') : wt('computers.lastConnected', { time })
+          }
+          control={
+            <>
+              {!removed && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await setCurrentComputerId(computer.routeId);
+                      location.assign(pageUrl('app'));
+                    })
+                  }
+                  data-action="open-computer"
+                >
+                  {wt('computers.open')}
+                </Button>
+              )}
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={wt('computers.rename')}
+                title={wt('computers.rename')}
+                disabled={busy}
+                onClick={() => {
+                  setError(undefined);
+                  setDraft(name);
+                  setMode('rename');
+                }}
+              >
+                <Pencil />
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={wt('computers.remove')}
+                title={wt('computers.remove')}
+                disabled={busy}
+                onClick={() => {
+                  setError(undefined);
+                  setMode('remove');
+                }}
+                data-action="remove-computer"
+              >
+                <Trash2 />
+              </Button>
+            </>
+          }
+        />
       )}
-      {mode === 'remove' && (
-        <div className="mt-3 flex items-center gap-2">
-          <p className="min-w-0 flex-1 text-sm">{wt('computers.removeConfirm', { name })}</p>
-          <Button
-            size="sm"
-            variant="destructive"
-            onClick={() => void remove()}
-            data-action="confirm-remove"
-          >
-            {wt('computers.remove')}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setMode('view')}>
-            {wt('computers.cancel')}
-          </Button>
-        </div>
-      )}
+      {error && <ErrorNote className="px-4 pb-3 text-sm">{error}</ErrorNote>}
+      <ConfirmDialog
+        open={mode === 'remove'}
+        onOpenChange={(next) => !next && setMode('view')}
+        title={t('settings.devices.removeTitle', { name })}
+        confirmLabel={wt('computers.remove')}
+        onConfirm={async () => {
+          await deleteComputer(computer.routeId);
+          await onChanged();
+        }}
+        failure={(error) => t('settings.devices.failed', { error })}
+      >
+        {wt('computers.removeConfirm')}
+      </ConfirmDialog>
     </li>
   );
 }

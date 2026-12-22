@@ -12,11 +12,11 @@ export function ShellFrame({
   children: ReactNode;
 }) {
   return (
-    <main className="flex min-h-full justify-center bg-background px-4 py-16 text-foreground">
-      <div className="w-full max-w-md">
+    <main className="flex min-h-full justify-center bg-background px-4 py-8 text-foreground sm:py-16">
+      <div className="w-full min-w-0 max-w-md">
         <BrandMark className="mb-6 size-9 text-brand" />
-        <div className="mb-6 flex items-center justify-between gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="min-w-0 text-2xl font-semibold tracking-tight wrap-anywhere">{title}</h1>
           {action}
         </div>
         {children}

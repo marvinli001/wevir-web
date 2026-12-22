@@ -38,7 +38,7 @@ export function PairPage({ fragment }: { fragment: string }) {
           <ErrorNote className="text-sm">{wt('pair.noRelay')}</ErrorNote>
         )}
         <a
-          className="mt-4 inline-block text-sm text-primary underline-offset-4 hover:underline"
+          className="mt-4 inline-block rounded-sm text-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:focus-ring"
           href={pageUrl('computers')}
         >
           {wt('computers.title')}
@@ -91,7 +91,8 @@ export function PairPage({ fragment }: { fragment: string }) {
         <Button
           type="submit"
           className="w-full"
-          disabled={busy || trimmed === '' || supported !== true}
+          disabled={trimmed === '' || supported !== true}
+          loading={busy}
           data-testid="pair"
         >
           {step.kind === 'failed' ? wt('pair.retry') : wt('pair.submit')}

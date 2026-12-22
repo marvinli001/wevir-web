@@ -12,7 +12,7 @@ Hosted at **https://web.wevir.si**; self-hosting supported.
 2. Open the link in the browser, or choose **Add computer** in the computer list to scan the QR code or paste the link; then choose **Pair**.
 3. Approve the request on the computer.
 
-Paired computers reconnect automatically. **Computers** in the sidebar lists every computer paired with this browser, with open, rename, and remove actions.
+Paired computers reconnect automatically. Select the computer name in the sidebar to switch, rename, or remove computers. **Offline library** below it opens cached sessions and drafts even when disconnected.
 
 On a paired computer with file attachment support, session and assistant messages accept files from the browser, including HEIC photos for image-capable models. With project write access, you can also create a project or clone a repository inside a registered project folder.
 

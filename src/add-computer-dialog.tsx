@@ -39,11 +39,18 @@ export function AddComputerDialog({
   const [mode, setMode] = useState<Mode>(() =>
     navigator.mediaDevices?.getUserMedia === undefined ? 'paste' : 'scan',
   );
+  const [text, setText] = useState('');
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md" data-testid="add-computer">
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setText('');
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent className="grid-cols-1 sm:max-w-md" data-testid="add-computer">
         <DialogHeader>
-          <DialogTitle>{wt('add.title')}</DialogTitle>
+          <DialogTitle className="pr-8">{wt('add.title')}</DialogTitle>
           <DialogDescription>{pairingInstructions()}</DialogDescription>
         </DialogHeader>
         <div>
@@ -57,7 +64,7 @@ export function AddComputerDialog({
             onChange={setMode}
           />
         </div>
-        {mode === 'scan' ? <Scanner /> : <PasteLink />}
+        {mode === 'scan' ? <Scanner active={open} /> : <PasteLink text={text} setText={setText} />}
       </DialogContent>
     </Dialog>
   );
@@ -74,11 +81,12 @@ const CAMERA_ERROR: Record<CameraError, WebMessageKey> = {
   unavailable: 'scan.unavailable',
 };
 
-function Scanner() {
+function Scanner({ active }: { active: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const [state, setState] = useState<ScanState>({ kind: 'starting' });
 
   useEffect(() => {
+    if (!active) return;
     let stopped = false;
     let stream: MediaStream | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -86,7 +94,9 @@ function Scanner() {
 
     const start = async () => {
       try {
-        const [detector, camera] = await Promise.all([createQrDetector(), openCamera()]);
+        const detector = await createQrDetector();
+        if (stopped) return;
+        const camera = await openCamera();
         stream = camera;
         const element = video.current;
         if (stopped || element === null) {
@@ -95,6 +105,7 @@ function Scanner() {
         }
         element.srcObject = camera;
         await element.play();
+        if (stopped) return;
         // A camera facing the user shows as a mirror, the way people expect to see themselves.
         const facing = camera.getVideoTracks()[0]?.getSettings().facingMode;
         setState({ kind: 'scanning', mirrored: facing !== 'environment' });
@@ -108,6 +119,7 @@ function Scanner() {
           } catch {
             // A frame the decoder could not read; the next one will do.
           }
+          if (stopped) return;
           for (const text of texts) {
             const link = pairingLinkFragment(text);
             if (link.kind === 'ok') {
@@ -123,10 +135,11 @@ function Scanner() {
               );
             }
           }
-          if (!stopped) timer = setTimeout(() => void tick(), SCAN_INTERVAL_MS);
+          timer = setTimeout(() => void tick(), SCAN_INTERVAL_MS);
         };
         void tick();
       } catch (error) {
+        for (const track of stream?.getTracks() ?? []) track.stop();
         if (!stopped) setState({ kind: 'failed', error: cameraError(error) });
       }
     };
@@ -137,7 +150,7 @@ function Scanner() {
       clearTimeout(timer);
       for (const track of stream?.getTracks() ?? []) track.stop();
     };
-  }, []);
+  }, [active]);
 
   return (
     <div className="space-y-2">
@@ -145,7 +158,7 @@ function Scanner() {
         className={
           state.kind === 'failed'
             ? 'relative h-32 w-full overflow-hidden rounded-xl bg-muted'
-            : 'relative mx-auto aspect-square w-[min(100%,55vh)] overflow-hidden rounded-xl bg-muted'
+            : 'relative mx-auto aspect-square w-[min(100%,55dvh)] overflow-hidden rounded-xl bg-muted'
         }
       >
         <video
@@ -183,8 +196,7 @@ function Scanner() {
   );
 }
 
-function PasteLink() {
-  const [text, setText] = useState('');
+function PasteLink({ text, setText }: { text: string; setText: (text: string) => void }) {
   const [error, setError] = useState<WebMessageKey>();
 
   return (
@@ -209,11 +221,16 @@ function PasteLink() {
           autoComplete="off"
           spellCheck={false}
           aria-invalid={error !== undefined}
+          aria-describedby={error === undefined ? undefined : 'pairing-link-error'}
           id="pairing-link"
           data-testid="pairing-link"
         />
       </label>
-      {error !== undefined && <ErrorNote className="text-sm">{wt(error)}</ErrorNote>}
+      {error !== undefined && (
+        <ErrorNote id="pairing-link-error" className="text-sm">
+          {wt(error)}
+        </ErrorNote>
+      )}
       <Button type="submit" className="w-full" disabled={text.trim() === ''}>
         {wt('add.continue')}
       </Button>
