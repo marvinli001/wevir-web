@@ -41,7 +41,8 @@ async function start(): Promise<void> {
     return;
   }
 
-  const computer = page === 'app' ? await currentComputer() : undefined;
+  // The computer list can display storage errors even when IndexedDB is unavailable at startup.
+  const computer = page === 'app' ? await currentComputer().catch(() => undefined) : undefined;
   if (page === 'computers' || computer === undefined) {
     if (page !== 'computers') history.replaceState(null, '', pageUrl('computers'));
     installPlatform(webPlatform(undefined, {}));

@@ -4,6 +4,13 @@
 @source "../.wevir/apps/desktop/src/renderer/src";
 @source "./";
 
+/* The browser controls and safe area can change while the workbench is open. */
+#root {
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
 /* Touch browsers zoom focused fields below 16px; override the renderer's layered font utilities. */
 @media (any-pointer: coarse) {
   input,

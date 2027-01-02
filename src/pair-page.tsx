@@ -2,9 +2,12 @@
 // waits for the computer's user to allow it, then opens the app.
 
 import { DEVICE_NAME_MAX_LENGTH } from '@wevir/protocol';
-import { Button, describeError } from '@wevir-renderer';
+import { Button, describeError, StatusDot } from '@wevir-renderer';
+import { ArrowLeft } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorNote } from '@/components/error-note';
+import { AnimatedHeight } from '@/components/transition-content';
+import { buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { x25519Supported } from './device-key';
 import { defaultDeviceName } from './device-name';
@@ -38,9 +41,10 @@ export function PairPage({ fragment }: { fragment: string }) {
           <ErrorNote className="text-sm">{wt('pair.noRelay')}</ErrorNote>
         )}
         <a
-          className="mt-4 inline-block rounded-sm text-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:focus-ring"
+          className={buttonVariants({ variant: 'outline', size: 'sm' })}
           href={pageUrl('computers')}
         >
+          <ArrowLeft data-icon="inline-start" />
           {wt('computers.title')}
         </a>
       </ShellFrame>
@@ -97,20 +101,26 @@ export function PairPage({ fragment }: { fragment: string }) {
         >
           {step.kind === 'failed' ? wt('pair.retry') : wt('pair.submit')}
         </Button>
-        {step.kind === 'connecting' && (
-          <p className="text-sm text-muted-foreground" role="status">
-            {wt('pair.connecting')}
-          </p>
-        )}
-        {step.kind === 'awaiting' && (
-          <ErrorNote tone="warning" className="text-sm" data-testid="awaiting">
-            {wt('pair.awaiting', { name: step.hostName })}
-          </ErrorNote>
-        )}
-        {step.kind === 'failed' && (
-          <ErrorNote className="text-sm">{wt('pair.failed', { error: step.error })}</ErrorNote>
-        )}
-        {supported === false && <ErrorNote className="text-sm">{wt('pair.unsupported')}</ErrorNote>}
+        <AnimatedHeight contentKey={step.kind}>
+          {(step.kind === 'connecting' || step.kind === 'awaiting') && (
+            <p
+              role="status"
+              data-testid={step.kind}
+              className="flex items-center gap-2 text-sm wrap-anywhere text-soft-foreground"
+            >
+              <StatusDot tone={step.kind === 'awaiting' ? 'warning' : 'accent'} />
+              {step.kind === 'awaiting'
+                ? wt('pair.awaiting', { name: step.hostName })
+                : wt('pair.connecting')}
+            </p>
+          )}
+          {step.kind === 'failed' && (
+            <ErrorNote className="text-sm">{wt('pair.failed', { error: step.error })}</ErrorNote>
+          )}
+          {supported === false && (
+            <ErrorNote className="text-sm">{wt('pair.unsupported')}</ErrorNote>
+          )}
+        </AnimatedHeight>
       </form>
     </ShellFrame>
   );

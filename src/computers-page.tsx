@@ -5,11 +5,14 @@
 import { Button, currentLocale, describeError } from '@wevir-renderer';
 import { Monitor, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { AnimatedRows } from '@/components/animated-rows';
+import { Collapse } from '@/components/collapse';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { ErrorNote } from '@/components/error-note';
+import { IconButton } from '@/components/icon-button';
 import { Input } from '@/components/ui/input';
 import { t } from '@/i18n';
-import { EmptyList, LIST_CARD, SettingsPlaceholder, SettingsRow } from '@/settings/settings-ui';
+import { formatRelativeTime } from '@/session/subagent-model';
+import { EmptyList, LIST_CARD, NoticeBanner, SettingsPlaceholder } from '@/settings/settings-ui';
 import { AddComputerDialog } from './add-computer-dialog';
 import { pairingInstructions, wt } from './i18n';
 import { pageUrl } from './paths';
@@ -50,21 +53,27 @@ export function ComputersPage() {
         </Button>
       }
     >
-      {error && <ErrorNote className="mb-3 text-sm">{error}</ErrorNote>}
-      {computers === undefined && !error && <SettingsPlaceholder />}
-      {computers !== undefined && computers.length === 0 && (
-        <EmptyList>
-          <span className="mb-1 block font-medium text-foreground">{wt('computers.empty')}</span>
-          {pairingInstructions()}
-        </EmptyList>
-      )}
-      {computers !== undefined && computers.length > 0 && (
-        <ul className={LIST_CARD}>
-          {computers.map((computer) => (
-            <ComputerRow key={computer.routeId} computer={computer} onChanged={reload} />
-          ))}
-        </ul>
-      )}
+      <NoticeBanner notice={error ? { tone: 'error', text: error } : undefined} className="mb-3" />
+      <AnimatedRows
+        items={computers}
+        keyOf={(computer) => computer.routeId}
+        className={LIST_CARD}
+        empty={
+          computers === undefined ? (
+            !error && <SettingsPlaceholder />
+          ) : (
+            <EmptyList>
+              <span className="mb-1 flex items-center justify-center gap-2 font-medium text-foreground">
+                <Monitor aria-hidden className="size-4" />
+                {wt('computers.empty')}
+              </span>
+              {pairingInstructions()}
+            </EmptyList>
+          )
+        }
+      >
+        {(computer) => <ComputerRow computer={computer} onChanged={reload} />}
+      </AnimatedRows>
       <AddComputerDialog open={adding} onOpenChange={setAdding} />
     </ShellFrame>
   );
@@ -103,10 +112,73 @@ function ComputerRow({
   };
 
   return (
-    <li data-computer={computer.routeId}>
-      {mode === 'rename' ? (
+    <div data-computer={computer.routeId}>
+      <div className="flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
+        <div className="flex min-w-0 flex-1 basis-36 items-center gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted/70">
+            <Monitor aria-hidden className="size-4.5" />
+          </span>
+          <div className="min-w-0">
+            <div className="truncate text-sm font-medium" title={name}>
+              {name}
+            </div>
+            <div className="mt-0.5 text-xs text-muted-foreground">
+              {removed ? (
+                wt('computers.removedThere')
+              ) : (
+                <time dateTime={last} title={time}>
+                  {wt('computers.lastConnected', { time: formatRelativeTime(last, Date.now()) })}
+                </time>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="ml-auto flex items-center gap-1">
+          {!removed && (
+            <Button
+              size="sm"
+              variant="outline"
+              loading={busy && mode === 'view'}
+              disabled={mode === 'rename'}
+              onClick={() =>
+                void run(async () => {
+                  await setCurrentComputerId(computer.routeId);
+                  location.assign(pageUrl('app'));
+                })
+              }
+              data-action="open-computer"
+            >
+              {wt('computers.open')}
+            </Button>
+          )}
+          <IconButton
+            label={wt('computers.rename')}
+            disabled={busy}
+            aria-expanded={mode === 'rename'}
+            onClick={() => {
+              setError(undefined);
+              setDraft(name);
+              setMode(mode === 'rename' ? 'view' : 'rename');
+            }}
+          >
+            <Pencil />
+          </IconButton>
+          <IconButton
+            label={wt('computers.remove')}
+            disabled={busy || mode === 'rename'}
+            onClick={() => {
+              setError(undefined);
+              setMode('remove');
+            }}
+            data-action="remove-computer"
+          >
+            <Trash2 />
+          </IconButton>
+        </div>
+      </div>
+      <Collapse open={mode === 'rename'} motion="height">
         <form
-          className="flex flex-wrap items-center gap-2 px-4 py-3"
+          className="flex flex-wrap items-center gap-2 border-t border-border bg-muted/25 px-4 py-3"
           onSubmit={(event) => {
             event.preventDefault();
             void run(async () => {
@@ -154,70 +226,11 @@ function ComputerRow({
             </Button>
           </div>
         </form>
-      ) : (
-        <SettingsRow
-          title={
-            <span className="flex items-center gap-2">
-              <Monitor aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              <span className="truncate" title={name}>
-                {name}
-              </span>
-            </span>
-          }
-          description={
-            removed ? wt('computers.removedThere') : wt('computers.lastConnected', { time })
-          }
-          control={
-            <>
-              {!removed && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  loading={busy}
-                  onClick={() =>
-                    void run(async () => {
-                      await setCurrentComputerId(computer.routeId);
-                      location.assign(pageUrl('app'));
-                    })
-                  }
-                  data-action="open-computer"
-                >
-                  {wt('computers.open')}
-                </Button>
-              )}
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={wt('computers.rename')}
-                title={wt('computers.rename')}
-                disabled={busy}
-                onClick={() => {
-                  setError(undefined);
-                  setDraft(name);
-                  setMode('rename');
-                }}
-              >
-                <Pencil />
-              </Button>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={wt('computers.remove')}
-                title={wt('computers.remove')}
-                disabled={busy}
-                onClick={() => {
-                  setError(undefined);
-                  setMode('remove');
-                }}
-                data-action="remove-computer"
-              >
-                <Trash2 />
-              </Button>
-            </>
-          }
-        />
-      )}
-      {error && <ErrorNote className="px-4 pb-3 text-sm">{error}</ErrorNote>}
+      </Collapse>
+      <NoticeBanner
+        notice={error ? { tone: 'error', text: error } : undefined}
+        className="px-4 py-2"
+      />
       <ConfirmDialog
         open={mode === 'remove'}
         onOpenChange={(next) => !next && setMode('view')}
@@ -231,6 +244,6 @@ function ComputerRow({
       >
         {wt('computers.removeConfirm')}
       </ConfirmDialog>
-    </li>
+    </div>
   );
 }

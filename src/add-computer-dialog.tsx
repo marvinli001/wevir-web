@@ -9,6 +9,7 @@ import {
 } from '@wevir-renderer';
 import { useEffect, useRef, useState } from 'react';
 import { ErrorNote } from '@/components/error-note';
+import { AnimatedHeight } from '@/components/transition-content';
 import { Input } from '@/components/ui/input';
 import { pairingInstructions, type WebMessageKey, wt } from './i18n';
 import { pairingLinkFragment } from './pairing';
@@ -50,7 +51,7 @@ export function AddComputerDialog({
     >
       <DialogContent className="grid-cols-1 sm:max-w-md" data-testid="add-computer">
         <DialogHeader>
-          <DialogTitle className="pr-8">{wt('add.title')}</DialogTitle>
+          <DialogTitle>{wt('add.title')}</DialogTitle>
           <DialogDescription>{pairingInstructions()}</DialogDescription>
         </DialogHeader>
         <div>
@@ -64,7 +65,13 @@ export function AddComputerDialog({
             onChange={setMode}
           />
         </div>
-        {mode === 'scan' ? <Scanner active={open} /> : <PasteLink text={text} setText={setText} />}
+        <AnimatedHeight contentKey={mode}>
+          {mode === 'scan' ? (
+            <Scanner active={open} />
+          ) : (
+            <PasteLink text={text} setText={setText} />
+          )}
+        </AnimatedHeight>
       </DialogContent>
     </Dialog>
   );

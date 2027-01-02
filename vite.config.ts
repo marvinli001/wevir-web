@@ -15,7 +15,7 @@ const RENDERER = join(WEVIR, 'apps/desktop/src/renderer');
 const RENDERER_SRC = join(RENDERER, 'src');
 
 /**
- * Serve the renderer's first-frame script and the bundled HEIC decoder's notices alongside Web's public files.
+ * Use Desktop's first frame, including the mark that SplashGate dismisses once the workbench is ready.
  */
 function rendererPublic(): Plugin {
   const files = new Map([
@@ -24,6 +24,12 @@ function rendererPublic(): Plugin {
   ]);
   return {
     name: 'wevir-renderer-public',
+    transformIndexHtml(html) {
+      const desktop = readFileSync(join(RENDERER, 'index.html'), 'utf8');
+      const splash = desktop.match(/<div id="splash"[^>]*>\s*<svg\b[\s\S]*?<\/svg>\s*<\/div>/)?.[0];
+      if (!splash) throw new Error('Desktop splash missing from renderer/index.html');
+      return html.replace('<!-- desktop-splash -->', splash);
+    },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const name = req.url?.split('?')[0]?.slice(1);
